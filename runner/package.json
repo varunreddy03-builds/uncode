@@ -1,0 +1,1 @@
+{"type":"module","engines":{"node":">=22.18"},"scripts":{"start":"node server.ts","test":"node --test --test-concurrency=1","image":"docker build -t uncode-worker ."}}
