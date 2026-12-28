@@ -33,6 +33,27 @@ Then start the app:
 Open <http://127.0.0.1:3000>. `npm start` runs `node web/server.mjs`, a single process that serves the
 Next.js UI and the `/api/*` engine on `127.0.0.1` only.
 
+## Share a temporary public link (phones, nothing to install for visitors)
+
+Keep `npm start` running, then in a second window:
+
+    node scripts/share.mjs
+
+The script downloads Cloudflare's `cloudflared.exe` once into `tools/bin` (about 56 MB), creates a random
+access key in `.uncode-access-key`, opens an HTTPS tunnel to the local app and prints a link like
+`https://<random>.trycloudflare.com/?key=<key>`. Cloudflare DNS can take up to a minute; the script waits
+and prints `LIVE:` when the link answers.
+
+- Visitors only open the link — no app, login or download. The first visit exchanges the key for a cookie
+  and redirects to the clean URL. Requests arriving through the tunnel without the key get HTTP 401;
+  direct local access to `http://127.0.0.1:3000` on this PC is unchanged and needs no key.
+- The UI adapts to phones (390×844 touch layout verified): header wraps, the debugger panel stacks below
+  the editor, tapping the gutter beside a line number toggles a breakpoint.
+- The link only works while this PC is on and the share window stays open. Press `Ctrl+C` to stop. Each
+  run gets a new random link; the key in `.uncode-access-key` stays the same.
+- **Anyone with the link can run code and terminal commands on this PC with your Windows account.** Share
+  it only with people you trust; do not post it publicly. This is temporary sharing, not permanent hosting.
+
 ## Using the IDE
 
 - **Language** dropdown: switch between C (`main.c`), Python (`main.py`), Java (`Main.java`) and
@@ -124,7 +145,9 @@ Download URLs used:
   debugger uses the fixed inspector port 9229.
 - **Debugger scope:** breakpoints, stop on entry, continue, step over/into/out, call stack, variables,
   watches and expression evaluation (C/Python/Java/JavaScript); editing variables is not supported.
-- **No public deployment.** No hosting provider is configured; the app is meant to run locally.
+- **No permanent public deployment.** There is no always-on host. `node scripts/share.mjs` gives a
+  temporary public HTTPS link while this PC is on (see above); permanent hosting needs a server you
+  control, running the app on the internet without isolation/auth is unsafe.
 - Reports `V3_4_COMPLETION_REPORT.md`, `V3_5_COMPLETION_REPORT.md` and `V3_6_*` describe the earlier
   Docker architecture and are kept unchanged for history; they do not describe this build.
 
@@ -138,6 +161,11 @@ Download URLs used:
   with gutter breakpoint, stop on entry, step over, variables, watch, call stack, continue; terminal
   commands, `cd`, Python version, live output, Stop and history; zero console errors. Screenshots were
   captured during the run.
+- **Phone layout + public share checks:** `scripts/e2e/e2e-mobile.mjs` (390×844, mobile + touch
+  emulation) passed 18/18 both on `http://127.0.0.1:3000` and through a live Cloudflare tunnel link:
+  layout fits, C Run with touch input, gutter tap adds a breakpoint, Python debug (pause, variables,
+  step over, continue), terminal command, zero console errors. Access gate checked with simulated and
+  real tunnel requests (401 without/with wrong key, 302 + cookie with the key, 401 on API without cookie).
 - `scripts/fetch-tools.ps1` was executed into a temporary folder whose path contains spaces and the
   extracted GCC, Python, javac, GDB and JavaDbg were verified.
 - `npm --prefix web ci` (0 vulnerabilities) and `npm --prefix web run build` succeed; the production

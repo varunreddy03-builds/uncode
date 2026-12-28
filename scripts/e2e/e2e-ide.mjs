@@ -1,6 +1,6 @@
 // End-to-end UI verification for the minimal UNCODE IDE (headless Chrome + CDP, no npm deps).
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect } from './cdp.mjs';
@@ -16,7 +16,8 @@ function check(name, cond, extra = '') {
   console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${cond ? '' : '  ' + extra}`);
 }
 
-const profile = `${OUT}/chrome-profile-ide-v3`;
+const profile = join(OUT, 'chrome-profile-ide-v3');
+rmSync(profile, { recursive: true, force: true });
 const chrome = spawn(CHROME, [
   '--headless=new', '--remote-debugging-port=9337', '--remote-debugging-address=127.0.0.1',
   `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu',
@@ -61,7 +62,7 @@ try {
   const setLang = async (lang) => { await api.setInput('select[aria-label="Language"]', lang); await sleep(600); };
   const setStdin = async (v) => { await api.setInput('#stdin', v); await sleep(150); };
 
-  // 1. initial load
+  // 1. initial load (fresh profile dir was removed above, so saved work starts empty)
   await api.goto(BASE);
   await api.waitFor(`!!document.querySelector('.monaco-editor .line-numbers') && (document.querySelector('header')?.innerText || '').includes('gcc.exe')`);
   console.log('HEADER:', await headerText());

@@ -248,3 +248,68 @@ Optional e2e (needs Google Chrome installed and the server running):
 If `tools/` is missing:
 
     powershell -ExecutionPolicy Bypass -File scripts\fetch-tools.ps1
+
+## 10. Addendum — phone layout and temporary public sharing (2026-12-28, later same day)
+
+After V3.7 was committed, the user asked for a public link usable on phones by anyone without extra
+downloads. Since there is still no hosting account/credentials, the app now supports sharing from this
+PC through a Cloudflare Quick Tunnel, plus a phone layout and an access-key gate.
+
+### Changes
+
+- `web/app/page.tsx`: responsive classes — `h-dvh`; header padding/gaps shrink on phones; the main
+  area stacks (`flex-col md:flex-row`); the debugger panel is full-width with a 45% height cap below the
+  editor on small screens (`md:` restores the 340 px right sidebar); output dock min-height 150 px on
+  phones; terminal prompt truncated to 100 px on phones. Breakpoints still toggle by tapping the Monaco
+  gutter.
+- `web/server.mjs`: access-key gate. If `.uncode-access-key` (or `UNCODE_ACCESS_KEY`) is set, any
+  request that arrives through a proxy/tunnel (`cf-connecting-ip`, `x-forwarded-*`, or a non-loopback
+  `Host`) must present the key as `?key=<key>` (sets an HttpOnly, SameSite=Lax cookie and redirects to
+  the clean URL) or as the `uncode_key` cookie; otherwise HTTP 401. Requests straight to
+  `http://127.0.0.1:3000` on this PC (loopback Host, no forwarding headers) are unaffected.
+- `scripts/share.mjs`: ensures the key exists (random 32-char key in `.uncode-access-key`, gitignored),
+  downloads `cloudflared.exe` once to `tools/bin/cloudflared.exe` if missing, checks that the app is
+  running, starts `cloudflared tunnel --url http://127.0.0.1:3000 --no-autoupdate`, prints the public
+  link with `?key=...`, waits until the link answers (`LIVE:`) and keeps running until Ctrl+C.
+- `scripts/e2e/e2e-mobile.mjs`: phone-viewport end-to-end test (390×844, `mobile: true`, touch
+  emulation, Android user agent, real `Input.dispatchTouchEvent` taps).
+- `scripts/e2e/e2e-ide.mjs`: now removes its Chrome profile folder before starting so saved work from a
+  previous run cannot leak into the next run (this caused one false failure after V3.7).
+- `.gitignore`: `.uncode-access-key`.
+
+### Verification executed (all PASS)
+
+- **Access gate, simulated tunnel headers on the running server:**
+  local `GET /api/health` → 200 `{"ok":true}`; tunnel headers without key → 401; wrong key → 401;
+  correct `?key=` → `302` with `location: /` and `set-cookie: uncode_key=…; HttpOnly; SameSite=Lax`;
+  tunnel headers + cookie → `GET /` 200; `POST /api/run` without cookie → 401, with cookie → `42`;
+  `x-forwarded-for` on a loopback Host → 401.
+- **Desktop e2e after the layout edits:** `node scripts/e2e/e2e-ide.mjs` → `40/40 checks passed`,
+  console errors `[]`.
+- **Phone e2e locally:** `node scripts/e2e/e2e-mobile.mjs` → `18/18 checks passed`, console errors `[]`:
+  viewport meta, no horizontal overflow (initial, debugger, terminal), header buttons fit 390 px,
+  editor visible, touch input into Stdin, C Run `sum = 12`, tapping the gutter adds a breakpoint dot,
+  Python paused at `main.py:3` with variables `a=5`, `b=7`, debugger panel full-width below the editor,
+  Continue button fits, Step over → `main.py:4` with `total=12`, Continue completes `sum = 12` exit 0,
+  terminal warning shown, `echo mobile-ok` runs, no console errors. Screenshots
+  `mobile-00-initial.png`, `mobile-01-debug.png`, `mobile-02-terminal.png` reviewed.
+- **Public link (Cloudflare Quick Tunnel, cloudflared 2026.12.2, region hyd01):** tunnel registered
+  immediately; DNS for the `trycloudflare.com` hostname took about 60 s to appear (NXDOMAIN until then).
+  Through the public HTTPS URL: no key → 401, wrong key → 401, right key → 302 to the clean URL + cookie
+  stored, `GET /api/health` with cookie → `{"ok":true}`, `POST /api/run` Python → `12` exit 0,
+  `GET /` → 200. Phone e2e against the public link (`UNCODE_URL="https://…/?key=…"`) → `18/18 checks
+  passed`, console errors `[]`.
+
+### Limitations of this sharing mode (honest)
+
+- **Temporary, PC-bound.** The link works only while this PC is on and `node scripts/share.mjs` keeps
+  running; each run produces a new random `trycloudflare.com` hostname. It is not permanent hosting.
+- **One shared key, no accounts.** Anyone who has the link (with key) has full use of the IDE on this
+  computer — including Run, Debug and the PowerShell terminal with the logged-in Windows account, which
+  is **not sandboxed**. The key only keeps the link from being guessable; it is not isolation. Share only
+  with people you trust.
+- **Phone testing was done in headless Chrome phone emulation (390×844, touch events), not on a physical
+  phone.** Real on-screen keyboards/IME behaviour in Monaco on iOS/Android was not tested.
+- **Still not permanently deployed.** A durable public deployment needs a host account provided by the
+  user and, for safe multi-user public use, per-user sandboxing and authentication, which this build
+  does not have.

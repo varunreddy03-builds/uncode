@@ -527,8 +527,8 @@ export default function Page() {
   const watchValue = (name: string) => dbgStop?.watches.find(w => w.name === name)?.value ?? '—';
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2">
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <header className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-slate-900 px-2 py-1.5 sm:px-4 sm:py-2">
         <span className="font-mono text-sm font-bold tracking-[0.2em] text-sky-400">UNCODE</span>
         <select aria-label="Language" value={lang} onChange={e => switchLang(e.target.value as Lang)} className={`${inputCls} py-1.5 text-sm`}>
           {LANGS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
@@ -537,7 +537,7 @@ export default function Page() {
         <span className="hidden truncate text-xs text-slate-500 sm:inline" title={tool?.version || toolError || undefined}>
           {tool ? (tool.available ? `${tool.version || 'ready'} · debugger: ${info.debugger}` : tool.detail) : (toolError || 'checking tools…')}
         </span>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
           <label className="flex items-center gap-1 text-xs text-slate-400" title="Pause on the first line when debugging starts">
             <input type="checkbox" checked={stopOnEntry} onChange={e => setStopOnEntry(e.target.checked)} disabled={!!dbgId} />
             Stop on entry
@@ -554,7 +554,7 @@ export default function Page() {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1">
             <CodeEditor
@@ -569,7 +569,7 @@ export default function Page() {
             />
           </div>
 
-          <section className="flex h-[42%] min-h-[190px] flex-col border-t border-slate-800">
+          <section className="flex h-[42%] min-h-[150px] flex-col border-t border-slate-800 sm:min-h-[190px]">
             <div className="flex items-center gap-1 border-b border-slate-800 bg-slate-900 px-2 py-1">
               <button type="button" onClick={() => setDock('output')} className={`rounded px-2 py-1 text-xs font-medium ${dock === 'output' ? 'bg-slate-800 text-sky-300' : 'text-slate-400 hover:text-slate-200'}`}>
                 Output
@@ -634,7 +634,7 @@ export default function Page() {
                         : <span key={i}>{l.text}</span>)}
                 </div>
                 <form className="flex items-center gap-1.5 border-t border-slate-800 px-3 py-1.5" onSubmit={e => { e.preventDefault(); void execTerm(); }}>
-                  <span className="max-w-[220px] truncate font-mono text-xs text-emerald-400" title={termCwd}>{termCwd ? `PS ${termCwd}>` : 'PS>'}</span>
+                  <span className="max-w-[100px] truncate font-mono text-xs text-emerald-400 sm:max-w-[220px]" title={termCwd}>{termCwd ? `PS ${termCwd}>` : 'PS>'}</span>
                   <input
                     ref={termInputRef}
                     aria-label="Terminal command"
@@ -656,7 +656,7 @@ export default function Page() {
         </main>
 
         {dbgId && (
-          <aside className="flex w-[340px] max-w-[45vw] shrink-0 flex-col border-l border-slate-800 bg-slate-900">
+          <aside className="flex h-[45%] w-full shrink-0 flex-col border-t border-slate-800 bg-slate-900 md:h-auto md:w-[340px] md:max-w-[45vw] md:border-l md:border-t-0">
             <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-300">Debugger</span>
               <span className="truncate text-xs text-slate-400" role="status">
