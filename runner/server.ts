@@ -1,10 +1,12 @@
-import { createServer } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { readdir, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run, validate, toolVersion, type Control, type Job, type Lang } from './runner.ts';
-import { account, record } from './store.ts';
+import { account, oauthLogin, record, sessionUser } from './store.ts';
+import { googleAuthUrl, googleConfig, googleConfigured, googleUser } from './google.ts';
 import { debug } from './debug.ts';
 import { lsp } from './lsp.ts';
 import { projects } from './projects.ts';
@@ -152,11 +154,53 @@ function sweepOrphans() {
 }
 sweepOrphans();
 
+const googleCfg = googleConfig();
+const requireAuth = /^(1|true|yes)$/i.test(process.env.UNCODE_REQUIRE_AUTH ?? '');
+const oauthStates = new Map<string, number>();
+const OAUTH_STATE_MS = 10 * 60_000;
+const redirect = (res: ServerResponse, location: string) => res.writeHead(302, { location }).end();
+
+function googleStart(res: ServerResponse) {
+  if (!googleConfigured(googleCfg)) {
+    return redirect(res, `${googleCfg.publicUrl}/workspace#login_error=` + encodeURIComponent('Google login is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the runner.'));
+  }
+  const now = Date.now();
+  for (const [k, v] of oauthStates) if (v < now) oauthStates.delete(k);
+  const state = randomBytes(16).toString('hex');
+  oauthStates.set(state, now + OAUTH_STATE_MS);
+  redirect(res, googleAuthUrl(googleCfg, state));
+}
+
+async function googleCallback(url: URL, res: ServerResponse) {
+  const back = (hash: string) => redirect(res, `${googleCfg.publicUrl}/workspace#${hash}`);
+  const err = (msg: string) => back('login_error=' + encodeURIComponent(msg));
+  if (url.searchParams.get('error')) return err('Google sign-in was cancelled');
+  const state = url.searchParams.get('state') ?? '';
+  const expires = oauthStates.get(state);
+  oauthStates.delete(state);
+  if (!expires || expires < Date.now()) return err('Google sign-in expired. Try again.');
+  const code = url.searchParams.get('code') ?? '';
+  if (!code) return err('Google did not return an authorization code');
+  try {
+    const g = await googleUser(googleCfg, code);
+    const [status, out] = oauthLogin('google', g.sub, g.email, g.name);
+    if (status !== 200) return err('Sign-in failed');
+    return back('token=' + encodeURIComponent(out.token) + '&name=' + encodeURIComponent(out.name));
+  } catch (e) {
+    return err(String((e as Error)?.message ?? e).slice(0, 160));
+  }
+}
+
 createServer(async (req, res) => {
   const send = (code: number, body: unknown) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   try {
-    if (req.method === 'GET' && req.url === '/health') return send(200, { ok: true });
-    if (req.method === 'GET' && req.url === '/compilers') return send(200, await dependencyChecks());
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (req.method === 'GET' && url.pathname === '/health') return send(200, { ok: true });
+    if (req.method === 'GET' && url.pathname === '/account/google/start') return googleStart(res);
+    if (req.method === 'GET' && url.pathname === '/account/google/callback') return await googleCallback(url, res);
+    const open = url.pathname === '/account/login' || url.pathname === '/account/register';
+    if (requireAuth && !open && !sessionUser(req.headers.authorization)) return send(401, { error: 'Log in first' });
+    if (req.method === 'GET' && url.pathname === '/compilers') return send(200, await dependencyChecks());
     if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json')) return send(404, { error: 'Not found' });
     const chunks: Buffer[] = [];
     let size = 0;

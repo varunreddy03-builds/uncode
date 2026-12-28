@@ -7,7 +7,8 @@ db.exec(`PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT UNIQUE, salt BLOB, hash BLOB);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT REFERENCES users(id) ON DELETE CASCADE, expires INTEGER);
 CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, user TEXT REFERENCES users(id) ON DELETE CASCADE, name TEXT, files TEXT);
-CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, user TEXT REFERENCES users(id) ON DELETE CASCADE, at TEXT, data TEXT);`);
+CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, user TEXT REFERENCES users(id) ON DELETE CASCADE, at TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS oauth(provider TEXT, sub TEXT, user TEXT REFERENCES users(id) ON DELETE CASCADE, email TEXT, PRIMARY KEY(provider, sub));`);
 const sql = (q: string) => db.prepare(q);
 const digest = (t: string) => createHash('sha256').update(t).digest('hex');
 const bearer = (header = '') => header.replace(/^Bearer\s+/i, '').trim();
@@ -16,6 +17,30 @@ const goodFiles = (f: any) => !!f && !Array.isArray(f) && typeof f === 'object' 
   Object.entries(f).every(([n, c]) => goodPath(n) && typeof c === 'string');
 const failures = new Map<string, { n: number; until: number }>();
 const dummySalt = Buffer.alloc(16);
+
+export const sessionUser = (header = '') => userOf(header);
+
+function newSession(userId: string): string {
+  const t = randomBytes(32).toString('hex');
+  sql('INSERT INTO sessions VALUES(?,?,?)').run(digest(t), userId, Date.now() + 7 * 864e5);
+  return t;
+}
+
+/** Sign in (or sign up) through an external identity provider such as Google. */
+export function oauthLogin(provider: string, sub: string, email: string, _displayName: string): [number, { token: string; name: string }] {
+  let userId = (sql('SELECT user FROM oauth WHERE provider=? AND sub=?').get(provider, sub) as any)?.user as string | undefined;
+  if (!userId) {
+    const raw = email.split('@')[0].replace(/[^\w]/g, '').slice(0, 24);
+    const stem = raw.length >= 3 ? raw : (raw + 'user').slice(0, 24);
+    let name = stem;
+    for (let i = 1; sql('SELECT 1 FROM users WHERE name=?').get(name); i++) name = `${stem.slice(0, 26)}_${i}`.slice(0, 30);
+    userId = randomUUID();
+    sql('INSERT INTO users(id,name,salt,hash) VALUES(?,?,NULL,NULL)').run(userId, name);
+    sql('INSERT INTO oauth(provider,sub,user,email) VALUES(?,?,?,?)').run(provider, sub, userId, email);
+  }
+  const name = (sql('SELECT name FROM users WHERE id=?').get(userId) as any).name as string;
+  return [200, { token: newSession(userId), name }];
+}
 
 export function record(token: string | undefined, job: any, r: any) {
   const user = userOf(token);
@@ -40,16 +65,14 @@ export function account(action: string, b: any, token?: string): [number, unknow
     } else {
       const f = failures.get(name);
       if (f && f.n >= 5 && f.until > Date.now()) return [429, { error: 'Too many attempts. Wait 5 minutes.' }];
-      const hash = scryptSync(password, user ? user.salt : dummySalt, 32);
-      if (!user || !timingSafeEqual(user.hash, hash)) {
+      const hash = scryptSync(password, user?.salt ?? dummySalt, 32);
+      if (!user || !user.salt || !user.hash || !timingSafeEqual(user.hash, hash)) {
         failures.set(name, { n: f && f.until > Date.now() ? f.n + 1 : 1, until: Date.now() + 300_000 });
         return [401, { error: 'Wrong name or password' }];
       }
       failures.delete(name);
     }
-    const t = randomBytes(32).toString('hex');
-    sql('INSERT INTO sessions VALUES(?,?,?)').run(digest(t), user.id, Date.now() + 7 * 864e5);
-    return [200, { token: t }];
+    return [200, { token: newSession(user.id) }];
   }
   const user = userOf(token);
   if (!user) return [401, { error: 'Log in first' }];

@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RUNNER_DOWN, entryLanguage, postJson, type Lang } from '../lib';
+import { RUNNER_DOWN, authHeaders, entryLanguage, postJson, type Lang } from '../lib';
 
 type TermEvent = { kind: 'stdout' | 'stderr' | 'exit'; text?: string; code?: number | null; reason?: string };
 type Session = {
@@ -48,7 +48,7 @@ export default function TerminalPanel({ files, activeFile }: { files: Record<str
     const unload = () => {
       for (const s of sessionsRef.current) {
         if (!s.exited) {
-          try { fetch('/api/term/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: s.id }), keepalive: true }).catch(() => {}); } catch {}
+          try { fetch('/api/term/stop', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ id: s.id }), keepalive: true }).catch(() => {}); } catch {}
         }
       }
     };

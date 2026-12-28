@@ -227,6 +227,52 @@ Other controls:
 Keep UNCODE local and single-user. Do not expose port 4000 or 3000 to a network. UNCODE is **not** ready
 for public multi-user hosting until the security review items in the audit are completed.
 
+## Google (Gmail) sign-in
+
+The Workspace page has a **Sign in with Google** button that runs the OAuth 2.0 authorization-code flow
+against Google. Configure the runner with:
+
+| Variable | Meaning |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | OAuth 2.0 client ID from Google Cloud Console |
+| `GOOGLE_CLIENT_SECRET` | OAuth 2.0 client secret |
+| `UNCODE_PUBLIC_URL` | Public base URL of the web app, e.g. `https://uncode.example.com` (default `http://127.0.0.1:3000`) |
+| `UNCODE_REQUIRE_AUTH` | `1` to require a signed-in account on every runner endpoint except `/health` and the sign-in routes |
+
+In Google Cloud Console create a "Web application" OAuth client and add the authorized redirect URI
+`<UNCODE_PUBLIC_URL>/api/account/google/callback`. The runner exchanges the authorization code itself,
+reads the profile from Google's userinfo endpoint and accepts only accounts with a verified email.
+A Google sign-in creates (or reuses) a local account without a password; password login for such an
+account is rejected. The session token is returned to the web app in the URL fragment
+(`/workspace#token=…`), stored in `localStorage` and removed from the address bar immediately. The
+OAuth `state` parameter is single-use and expires after 10 minutes.
+
+Google sign-in stays inactive until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; the button
+then reports "Google login is not configured" instead of pretending to work. The flow was tested
+against a local stub of Google's authorization, token and userinfo endpoints (`runner/google.test.ts`,
+`runner/auth.test.ts` and a browser check of the token-fragment sign-in). A real Google account sign-in
+has not been verified here because no Google OAuth client credentials are included in this repository.
+
+## Deployment
+
+The runner needs a real Docker daemon on the same host, so serverless platforms (Vercel, Netlify,
+Cloudflare Workers, Render, Railway) cannot run the full application — at most the static UI can be
+served there. A complete deployment is one Docker-capable Linux host (for example a VPS):
+
+1. Install Node.js 24 and Docker, then clone the repository.
+2. Build the worker image: `cd runner && npm run image`.
+3. Build the web app: `cd web && npm ci && npm run build`.
+4. Start the runner with `UNCODE_REQUIRE_AUTH=1`, `UNCODE_PUBLIC_URL=https://<your-domain>`,
+   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. It listens on `127.0.0.1:4000` only and must stay
+   private; never publish port 4000 or mount the Docker socket into the web server.
+5. Serve the web app with `npx next start -H 0.0.0.0 -p 3000` (or bind to `127.0.0.1` behind a TLS
+   reverse proxy) and put HTTPS in front of it. The web server proxies `/api/*` to the runner and sends
+   the user's `Authorization` header through.
+
+This repository was **not** deployed to a public host from the development machine: no hosting
+credentials were available, and the audit below still recommends completing the security review items
+before exposing the app to untrusted users. Do not open port 4000 to a network.
+
 ## Manual commands
 
     cd runner && npm run image      # docker build -t uncode-worker runner

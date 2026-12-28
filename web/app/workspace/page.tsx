@@ -52,7 +52,23 @@ export default function Workspace() {
     const n = Object.keys(files).filter(f => entryLanguage(f));
     setNames(n);
     setEntry(n[0] ?? '');
-    try { setUser(localStorage.getItem('uncode-user') ?? ''); } catch {}
+    let name = '';
+    try {
+      const hash = new URLSearchParams(location.hash.slice(1));
+      const token = hash.get('token');
+      if (token) {
+        name = hash.get('name') || '';
+        localStorage.setItem('uncode-token', token);
+        localStorage.setItem('uncode-user', name);
+        history.replaceState(null, '', location.pathname + location.search);
+        setMessage(name ? `Signed in as "${name}" with Google.` : 'Signed in with Google.');
+      } else if (hash.has('login_error')) {
+        setMessage(hash.get('login_error') || 'Google sign-in failed');
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+    } catch {}
+    try { if (!name) name = localStorage.getItem('uncode-user') ?? ''; } catch {}
+    setUser(name);
     refresh();
   }, []);
 
@@ -272,6 +288,10 @@ export default function Workspace() {
                 <input aria-label="Password" autoComplete="current-password" type="password" placeholder="Password (at least 10 characters)" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className={`${input} sm:flex-1`} />
                 <button type="button" className={btnPrimary} disabled={accountBusy} onClick={() => act('login', form)}>Log in</button>
                 <button type="button" className={btnNeutral} disabled={accountBusy} onClick={() => act('register', form)}>Register</button>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <a className={btnNeutral} href="/api/account/google/start">Sign in with Google</a>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Uses your Gmail address through Google sign-in. Available when the runner is configured with Google OAuth credentials.</span>
               </div>
             </form>
           )}

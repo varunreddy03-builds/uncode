@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Header from '../components/Header';
+import { authHeaders } from '../lib';
 
 type Check = {
   id: string;
@@ -92,7 +93,7 @@ export default function Compilers() {
     setLoading(true);
     setError('');
     try {
-      const r = await fetch('/api/compilers');
+      const r = await fetch('/api/compilers', { headers: authHeaders() });
       const text = await r.text();
       let body: any;
       try { body = JSON.parse(text); } catch { throw new Error(`Unexpected response from the runner (HTTP ${r.status}).`); }

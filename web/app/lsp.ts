@@ -5,7 +5,7 @@
 // that call the server through the runner. Nothing here fabricates results: when the server is
 // unavailable or lacks a capability, the UI says so and the provider returns nothing.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LANGS, RUNNER_DOWN, langOf, postJson, type Lang } from './lib';
+import { LANGS, RUNNER_DOWN, authHeaders, langOf, postJson, type Lang } from './lib';
 
 type Monaco = typeof import('monaco-editor');
 
@@ -205,7 +205,7 @@ export function useLanguageServer(opts: { loaded: boolean; files: Record<string,
       sessionRef.current = null;
       if (!s) return;
       try {
-        fetch('/api/lsp/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: s.id }), keepalive: true }).catch(() => {});
+        fetch('/api/lsp/stop', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ id: s.id }), keepalive: true }).catch(() => {});
       } catch {}
     };
     window.addEventListener('beforeunload', unload);

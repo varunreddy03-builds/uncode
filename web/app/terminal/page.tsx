@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Header from '../components/Header';
-import { RUNNER_DOWN, postJson } from '../lib';
+import { RUNNER_DOWN, authHeaders, postJson } from '../lib';
 import '@xterm/xterm/css/xterm.css';
 
 type SessionMeta = {
@@ -245,7 +245,7 @@ export default function TerminalPage() {
       for (const s of sessionsRef.current) {
         if (s.status !== 'running') continue;
         try {
-          fetch('/api/shell/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: s.id }), keepalive: true }).catch(() => {});
+          fetch('/api/shell/stop', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ id: s.id }), keepalive: true }).catch(() => {});
         } catch { /* best effort on teardown */ }
       }
     };
