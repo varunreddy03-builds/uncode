@@ -1,0 +1,12 @@
+{
+  "name": "uncode",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node web/server.mjs",
+    "build": "npm --prefix web run build"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
